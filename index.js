@@ -11,10 +11,12 @@
  *   2. macOS launchd  — `launchctl kickstart -k gui/<uid>/<label>`, label found
  *      by matching this process id in `launchctl list` (no hardcoded label);
  *   3. Linux systemd  — `systemctl --user restart <unit>` from `/proc/self/cgroup`;
- *   4. supervised     — `process.exit(0)` and let the supervisor relaunch
- *      (covers launchd/systemd/pm2/docker cases the first two missed);
- *   5. foreground     — a detached helper waits for this pid to exit, then
- *      relaunches the same argv, so no port race.
+ *   4. pm2            — `process.exit(0)` and let pm2 relaunch;
+ *   5. container      — PID 1 exits so the orchestrator restarts the container;
+ *   6. everything else — a detached helper waits for this pid to exit, then
+ *      relaunches the same argv (marked DSH_TOOLBOX_RESPAWN=1 so later
+ *      generations keep using this path instead of mistaking the orphan for a
+ *      supervised process). No port race because the helper waits first.
  *
  * Only `node:` builtins are imported; the module owns no other Host resource.
  */
