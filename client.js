@@ -65,6 +65,7 @@ window.__ModuleLoader__.load({
       'tool.exit': '退出选取',
       'picking.hint': '单击采集 · ↑↓ 切换层级 · Esc 取消',
       'picking.cancel': '退出选取',
+      'tool.more': '更多工具',
       'restart.tool': '重启 DSH',
       'restart.title': '重启 DSH？',
       'restart.desc': '页面会短暂断开（约 3–5 秒），之后自动恢复；已保存的对话不会丢失。',
@@ -111,6 +112,7 @@ window.__ModuleLoader__.load({
       'tool.exit': 'Stop picking',
       'picking.hint': 'Click to capture · ↑↓ change level · Esc to cancel',
       'picking.cancel': 'Stop picking',
+      'tool.more': 'More tools',
       'restart.tool': 'Restart DSH',
       'restart.title': 'Restart DSH?',
       'restart.desc': 'The page disconnects for 3–5 seconds, then recovers automatically. Saved conversations are kept.',
@@ -171,7 +173,8 @@ window.__ModuleLoader__.load({
       candidate: null,
       tip: null,
       toast: null,
-      restart: Object.assign({}, RESTART_DEFAULT)
+      restart: Object.assign({}, RESTART_DEFAULT),
+      toolMenu: { open: false, anchor: null, items: [] }
     }
 
     const STYLE_KEYS = [
@@ -216,40 +219,39 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 /* Sidebar footer entry. It lives in the sidebar's own footer slot (below host
-   modals) so it can never float over the task list, the account menu or the
-   Settings dialog. In wide mode it overlays the right end of the account row;
-   the host settings area is narrowed to match while this entry is mounted. */
+   modals) on a full-width row of its own: the host's footer-actions row wraps,
+   so the toolbox never overlays the Cordis panel or the account/Settings row.
+   Icons flow normally and are right-aligned; more than a few tools collapse
+   into the "more" menu. */
+html[data-dsh-toolbox] [class*="footerActions"] { flex-wrap: wrap; }
 .dsh-toolbox-foot {
   box-sizing: border-box;
-  position: relative;
   display: flex;
   pointer-events: none;
 }
 .dsh-toolbox-foot > .dsh-toolbox-tool { pointer-events: auto; }
 .dsh-toolbox-foot-float {
+  flex: 0 0 100%;
   width: 100%;
-  height: 0;
+  height: auto;
+  align-items: center;
   justify-content: flex-end;
+  gap: 2px;
+  padding: 2px 2px 0;
 }
 .dsh-toolbox-foot-float > .dsh-toolbox-tool {
-  position: absolute;
-  top: 12px;
-  right: 2px;
   width: 28px;
   height: 28px;
-}
-.dsh-toolbox-foot:not(.dsh-toolbox-foot-float) > .dsh-toolbox-tool {
-  width: 36px;
-  height: 36px;
 }
 .dsh-toolbox-foot:not(.dsh-toolbox-foot-float) {
   flex-direction: column;
   align-items: center;
   gap: 2px;
 }
-html[data-dsh-toolbox-footer] [class*="settingsArea"] { width: calc(100% - 38px); }
-html[data-dsh-toolbox-footer="2"] [class*="settingsArea"] { width: calc(100% - 68px); }
-html[data-dsh-toolbox-footer="3"] [class*="settingsArea"] { width: calc(100% - 98px); }
+.dsh-toolbox-foot:not(.dsh-toolbox-foot-float) > .dsh-toolbox-tool {
+  width: 36px;
+  height: 36px;
+}
 .dsh-toolbox-tool {
   display: inline-flex;
   align-items: center;
@@ -396,6 +398,47 @@ html[data-dsh-toolbox-footer="3"] [class*="settingsArea"] { width: calc(100% - 9
 }
 .dsh-toolbox-element-chip-icon { display: inline-flex; flex: none; color: var(--dsw-alias-state-business-primary); }
 .dsh-toolbox-element-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-toolbox-menu {
+  position: fixed;
+  z-index: 1107;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-button-elevated-fill, #1f1f1f));
+  box-shadow: var(--dsw-elevation-panel, var(--dsw-elevation-soft));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: dsh-toolbox-pop-in 0.12s var(--ds-ease-in-out, ease-out);
+}
+.dsh-toolbox-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dsh-toolbox-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-toolbox-menu-item:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
+}
+.dsh-toolbox-menu-item > svg { flex: none; color: var(--dsw-alias-label-secondary); }
 .dsh-toolbox-restart-pop {
   position: fixed;
   z-index: 1106;
@@ -719,6 +762,26 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         if (state.restart.phase === 'restarting') schedule(600)
       }
       schedule(400)
+    }
+
+    /** Toolbox overflow menu: at most this many icons stay visible. */
+    const MAX_VISIBLE_TOOLS = 4
+
+    function updateToolMenu(patch) {
+      update({ toolMenu: Object.assign({ open: false, anchor: null, items: [] }, state.toolMenu, patch) })
+    }
+
+    function cancelToolMenu() {
+      updateToolMenu({ open: false, anchor: null, items: [] })
+    }
+
+    /** Open the overflow menu, or close it when it is already open. */
+    function openToolMenu(rect, items) {
+      if (state.toolMenu.open) {
+        cancelToolMenu()
+        return
+      }
+      updateToolMenu({ open: true, anchor: rect || null, items: Array.isArray(items) ? items : [] })
     }
 
     /** Open the confirmation popover (a second press closes it). */
@@ -1360,6 +1423,18 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       )
     }
 
+    /** Horizontal ellipsis: the toolbox overflow menu entry. */
+    function IconMore(props) {
+      const size = props && props.size ? props.size : 18
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('circle', { cx: 5.4, cy: 12, r: 1.5, fill: 'currentColor' }),
+        h('circle', { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' }),
+        h('circle', { cx: 18.6, cy: 12, r: 1.5, fill: 'currentColor' })
+      )
+    }
+
     function IconClose(props) {
       const size = props && props.size ? props.size : 14
       return h(
@@ -1479,7 +1554,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           'data-dsh-toolbox-ui': '',
           'aria-label': props.label,
           'aria-pressed': props.active === true,
-          style: props.style || undefined,
           onMouseEnter: scheduleTip,
           onMouseLeave: hideTip,
           onFocus: scheduleTip,
@@ -1504,23 +1578,21 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       const wide = props.wide !== false
       const useSessionStatus = typeof props.useSessionStatus === 'function' ? props.useSessionStatus : useNoRunningSessions
       const runningCount = useSessionStatus(countRunningSessions)
-      const toolCount = snapshot.restart.available === true ? 2 : 1
 
-      // In wide mode the icons overlay the right end of the account row, so the
-      // host settings area is narrowed while this entry is mounted; the value
-      // carries the icon count so the rule scales with the toolbox.
+      // The dedicated row only exists in wide mode; the marker scopes the
+      // footer-actions wrap rule that gives the toolbox its own line.
       React.useEffect(
-        function reserveFooterSpace() {
+        function markFooterRow() {
           if (!wide) {
-            document.documentElement.removeAttribute('data-dsh-toolbox-footer')
+            document.documentElement.removeAttribute('data-dsh-toolbox')
             return undefined
           }
-          document.documentElement.setAttribute('data-dsh-toolbox-footer', String(toolCount))
-          return function releaseFooterSpace() {
-            document.documentElement.removeAttribute('data-dsh-toolbox-footer')
+          document.documentElement.setAttribute('data-dsh-toolbox', '')
+          return function releaseFooterRow() {
+            document.documentElement.removeAttribute('data-dsh-toolbox')
           }
         },
-        [wide, toolCount]
+        [wide]
       )
 
       function togglePicking() {
@@ -1553,22 +1625,41 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         })
       }
 
+      const overflow = tools.length > MAX_VISIBLE_TOOLS
+      const visible = overflow ? tools.slice(0, MAX_VISIBLE_TOOLS - 1) : tools
+      const hidden = overflow ? tools.slice(MAX_VISIBLE_TOOLS - 1) : []
+
+      const cells = visible.map(function renderTool(tool) {
+        return h(TrayTool, {
+          key: tool.id,
+          label: tool.label,
+          icon: tool.icon,
+          active: tool.active,
+          onPress: tool.run
+        })
+      })
+
+      if (hidden.length > 0) {
+        cells.push(
+          h(TrayTool, {
+            key: 'toolbox-more',
+            label: t('tool.more'),
+            icon: IconMore,
+            active: snapshot.toolMenu.open === true,
+            onPress: function openMore(rect) {
+              openToolMenu(rect, hidden)
+            }
+          })
+        )
+      }
+
       return h(
         'div',
         {
           className: 'dsh-toolbox-foot' + (wide ? ' dsh-toolbox-foot-float' : ''),
           'data-dsh-toolbox-ui': ''
         },
-        tools.map(function renderTool(tool, index) {
-          return h(TrayTool, {
-            key: tool.id,
-            label: tool.label,
-            icon: tool.icon,
-            active: tool.active,
-            style: wide ? { right: 2 + index * 30 } : null,
-            onPress: tool.run
-          })
-        })
+        cells
       )
     }
 
@@ -1669,6 +1760,35 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           }
         },
         [confirmingRestart]
+      )
+
+      // The overflow menu closes on Escape and on any press outside it.
+      const toolMenuOpen = snapshot.toolMenu.open === true
+      React.useEffect(
+        function bindToolMenu() {
+          if (!toolMenuOpen) return undefined
+          function onKeyDown(event) {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            cancelToolMenu()
+          }
+          function onPointerDown(event) {
+            const target = event.target
+            if (target && typeof target.closest === 'function') {
+              if (target.closest('.dsh-toolbox-menu')) return
+              if (target.closest('[data-dsh-toolbox-ui]')) return
+            }
+            cancelToolMenu()
+          }
+          window.addEventListener('keydown', onKeyDown, true)
+          window.addEventListener('pointerdown', onPointerDown, true)
+          return function detach() {
+            window.removeEventListener('keydown', onKeyDown, true)
+            window.removeEventListener('pointerdown', onPointerDown, true)
+          }
+        },
+        [toolMenuOpen]
       )
 
       // A captured click must never also press the host control underneath.
@@ -1906,6 +2026,47 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         )
       }
 
+      function renderToolMenu() {
+        const menu = snapshot.toolMenu
+        if (!menu.open) return null
+        const anchor = menu.anchor
+        const width = 208
+        let left = 8
+        let bottom = 72
+        if (anchor) {
+          left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))
+          bottom = Math.max(8, window.innerHeight - anchor.top + 8)
+        }
+        return h(
+          'div',
+          {
+            className: 'dsh-toolbox-menu',
+            'data-dsh-toolbox-ui': '',
+            role: 'menu',
+            'aria-label': t('tool.more'),
+            style: { left: left, bottom: bottom }
+          },
+          menu.items.map(function renderItem(tool) {
+            return h(
+              'button',
+              {
+                key: tool.id,
+                type: 'button',
+                role: 'menuitem',
+                className: 'dsh-toolbox-menu-item',
+                onClick: function pick() {
+                  const rect = menu.anchor
+                  cancelToolMenu()
+                  tool.run(rect)
+                }
+              },
+              h(tool.icon, { size: 16 }),
+              h('span', null, tool.label)
+            )
+          })
+        )
+      }
+
       function renderRestartDialog() {
         const restart = snapshot.restart
         if (restart.phase !== 'confirming') return null
@@ -2049,6 +2210,7 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           snapshot.picking ? renderHighlight() : null,
           renderTip(),
           renderToast(),
+          renderToolMenu(),
           renderRestartDialog(),
           renderRestartOverlay()
         ),
@@ -2142,7 +2304,8 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
                 candidate: null,
                 tip: null,
                 toast: null,
-                restart: Object.assign({}, RESTART_DEFAULT)
+                restart: Object.assign({}, RESTART_DEFAULT),
+                toolMenu: { open: false, anchor: null, items: [] }
               })
             }
           },
