@@ -96,9 +96,20 @@ function loadClient() {
 }
 
 function applyPlugin(plugin) {
-  const calls = { locale: null, slots: [], registered: [], effects: [], sources: [], rules: [] }
+  const calls = { locale: null, slots: [], registered: [], effects: [], sources: [], rules: [], injected: [], dockEntries: [] }
   const ctx = {
     get: () => undefined,
+    inject(services, callback) {
+      calls.injected.push(services.join(','))
+      callback({
+        dock: {
+          register(entry) {
+            calls.dockEntries.push(entry)
+            return () => {}
+          },
+        },
+      })
+    },
     effect(fn, label) {
       calls.effects.push(label)
       fn()
@@ -157,11 +168,20 @@ test('the plugin declares the services it needs', () => {
   )
 })
 
-test('the footer slot carries one toolbox entry', () => {
-  const footer = calls.registered.find((entry) => entry.options.name === 'sidebar.footer.action')
-  assert.ok(footer, 'footer action registered')
-  assert.equal(footer.options.id, 'toolbox')
-  assert.equal(typeof footer.component, 'function')
+test('tools are contributed to the dock registry, not a raw footer slot', () => {
+  assert.equal(
+    calls.registered.some((entry) => entry.options.name === 'sidebar.footer.action'),
+    false,
+    'the toolbox must not register the footer slot directly'
+  )
+  assert.deepEqual(calls.dockEntries.map((entry) => entry.id), ['element-picker', 'restart'])
+  for (const entry of calls.dockEntries) {
+    assert.equal(entry.section, 'tool')
+    assert.equal(typeof entry.icon, 'function')
+    assert.equal(typeof entry.run, 'function')
+    assert.equal(typeof entry.label, 'function')
+  }
+  assert.ok(calls.injected.includes('dock'))
 })
 
 test('the overlay host is registered', () => {
@@ -215,16 +235,3 @@ test('the restart surface is wired into the client', () => {
   assert.match(SOURCE, /function IconRestart/)
 })
 
-test('the toolbox keeps its own footer row with an overflow menu', () => {
-  // The dedicated row: footer actions wrap and the toolbox takes a full line.
-  assert.match(SOURCE, /html\[data-dsh-toolbox\] \[class\*="footerActions"\] \{[^}]*flex-wrap: wrap;/)
-  assert.match(SOURCE, /\.dsh-toolbox-foot-float \{\s*flex: 0 1 auto;/)
-  // No overlay leftovers: the settings area must not be narrowed anymore.
-  assert.doesNotMatch(SOURCE, /settingsArea\] \{ width: calc\(100% - /)
-  // Overflow menu.
-  assert.match(SOURCE, /const MAX_VISIBLE_TOOLS = 4/)
-  assert.match(SOURCE, /function openToolMenu/)
-  assert.match(SOURCE, /function renderToolMenu/)
-  assert.match(SOURCE, /dsh-toolbox-menu-item/)
-  assert.match(SOURCE, /function IconMore/)
-})

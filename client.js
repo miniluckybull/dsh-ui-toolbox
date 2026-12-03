@@ -2,13 +2,11 @@
  * DSH UI Toolbox — browser half (dsh-ui-toolbox).
  *
  * Surfaces:
- *   1. sidebar.footer.action id "toolbox"        — the resident tool row, rendered in the
- *                                                  sidebar footer beside the account/Settings
- *                                                  row. It flows normally: the footer-actions
- *                                                  row wraps, so the toolbox shares a line with
- *                                                  other flowing footer entries and never covers
- *                                                  a host button, the task list, the account
- *                                                  menu or the Settings dialog.
+ *   1. ctx.dock entries                          — the two tools are data-only entries in
+ *                                                  the shared dock registry: `element-picker`
+ *                                                  and `restart` (section "tool"). The dock
+ *                                                  owns the row, tooltip, overflow and layout;
+ *                                                  the toolbox never renders a footer button.
  *   2. shell.overlay        id "toolbox"         — hosts one body portal with the transient
  *                                                  picker UI: highlight box, hover tooltip,
  *                                                  picking hint and result toast, plus the
@@ -16,10 +14,9 @@
  *                                                  restart/recovery overlay. The portal
  *                                                  paints above host modals (Settings uses
  *                                                  z-index 1000) so feedback stays visible.
- *   2b. restart tool        (Host half)          — a second footer icon asks the Host to
- *                                                  restart this DSH process, then polls the
- *                                                  Host's boot id and reloads the page once a
- *                                                  new process answers.
+ *   2b. restart tool        (Host half)          — asks the Host to restart this DSH process,
+ *                                                  then polls the Host's boot id and reloads
+ *                                                  the page once a new process answers.
  *   3. conversation.composer.dock id "toolbox-bridge" — publishes the session's
  *                                                  InputActions + session id so a capture
  *                                                  can insert a compact reference chip
@@ -32,7 +29,7 @@
  *   resolves the captured context at submit time) and a user-text rule that folds the
  *   serialized block back into the chip.
  *
- * Current tool: element picker. Click the sidebar footer icon, then hover the live UI
+ * Current tools: element picker. Click the dock icon, then hover the live UI
  * (ArrowUp / ArrowDown moves between parent and first child); a click captures the
  * element's React component chain, CSS selector, box, text, attributes and key computed
  * styles and inserts a compact `@label` chip into the current composer. The full context is
@@ -65,7 +62,6 @@ window.__ModuleLoader__.load({
       'tool.exit': '退出选取',
       'picking.hint': '单击采集 · ↑↓ 切换层级 · Esc 取消',
       'picking.cancel': '退出选取',
-      'tool.more': '更多工具',
       'restart.tool': '重启 DSH',
       'restart.title': '重启 DSH？',
       'restart.desc': '页面会短暂断开（约 3–5 秒），之后自动恢复；已保存的对话不会丢失。',
@@ -112,7 +108,6 @@ window.__ModuleLoader__.load({
       'tool.exit': 'Stop picking',
       'picking.hint': 'Click to capture · ↑↓ change level · Esc to cancel',
       'picking.cancel': 'Stop picking',
-      'tool.more': 'More tools',
       'restart.tool': 'Restart DSH',
       'restart.title': 'Restart DSH?',
       'restart.desc': 'The page disconnects for 3–5 seconds, then recovers automatically. Saved conversations are kept.',
@@ -173,8 +168,7 @@ window.__ModuleLoader__.load({
       candidate: null,
       tip: null,
       toast: null,
-      restart: Object.assign({}, RESTART_DEFAULT),
-      toolMenu: { open: false, anchor: null, items: [] }
+      restart: Object.assign({}, RESTART_DEFAULT)
     }
 
     const STYLE_KEYS = [
@@ -224,69 +218,6 @@ window.__ModuleLoader__.load({
    footer icons (for example the mobile phone icon) and never overlays a host
    button, the Cordis panel or the account/Settings row. More than a few tools
    collapse into the "more" menu. */
-html[data-dsh-toolbox] [class*="footerActions"] {
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-}
-/* Collapsed rail: one vertical icon column, shared with other footer entries. */
-html[data-dsh-toolbox-rail] [class*="footerActions"] {
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.dsh-toolbox-foot {
-  box-sizing: border-box;
-  display: flex;
-  pointer-events: none;
-}
-.dsh-toolbox-foot > .dsh-toolbox-tool { pointer-events: auto; }
-.dsh-toolbox-foot-float {
-  flex: 0 1 auto;
-  width: auto;
-  height: auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-  margin-left: 2px;
-  padding: 2px 2px 0;
-}
-.dsh-toolbox-foot-float > .dsh-toolbox-tool {
-  width: 28px;
-  height: 28px;
-}
-.dsh-toolbox-foot:not(.dsh-toolbox-foot-float) {
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.dsh-toolbox-foot:not(.dsh-toolbox-foot-float) > .dsh-toolbox-tool {
-  width: 36px;
-  height: 36px;
-}
-.dsh-toolbox-tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-.dsh-toolbox-tool:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-.dsh-toolbox-tool.is-active {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-.dsh-toolbox-tool:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
 .dsh-toolbox-tip {
   position: fixed;
   z-index: 1103;
@@ -410,47 +341,6 @@ html[data-dsh-toolbox-rail] [class*="footerActions"] {
 }
 .dsh-toolbox-element-chip-icon { display: inline-flex; flex: none; color: var(--dsw-alias-state-business-primary); }
 .dsh-toolbox-element-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dsh-toolbox-menu {
-  position: fixed;
-  z-index: 1107;
-  box-sizing: border-box;
-  min-width: 200px;
-  max-width: 280px;
-  padding: 4px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md, 8px);
-  background: var(--dsw-specific-menu, var(--dsw-alias-button-elevated-fill, #1f1f1f));
-  box-shadow: var(--dsw-elevation-panel, var(--dsw-elevation-soft));
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  animation: dsh-toolbox-pop-in 0.12s var(--ds-ease-in-out, ease-out);
-}
-.dsh-toolbox-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm, 6px);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.dsh-toolbox-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.dsh-toolbox-menu-item:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-.dsh-toolbox-menu-item > svg { flex: none; color: var(--dsw-alias-label-secondary); }
 .dsh-toolbox-restart-pop {
   position: fixed;
   z-index: 1106;
@@ -624,6 +514,21 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       )
       return snapshot
     }
+
+    /** Selector hook for the dock entries (they live outside the Composer/Footer slots). */
+    function useToolboxValue(select) {
+      return React.useSyncExternalStore(subscribe, function read() {
+        return select(getState())
+      })
+    }
+
+    function togglePicking() {
+      if (state.picking) {
+        update({ picking: false, candidate: null, tip: null })
+        return
+      }
+      update({ picking: true, candidate: null, tip: null, toast: null })
+    }
     //#endregion
 
     //#region restart
@@ -776,26 +681,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       schedule(400)
     }
 
-    /** Toolbox overflow menu: at most this many icons stay visible. */
-    const MAX_VISIBLE_TOOLS = 4
-
-    function updateToolMenu(patch) {
-      update({ toolMenu: Object.assign({ open: false, anchor: null, items: [] }, state.toolMenu, patch) })
-    }
-
-    function cancelToolMenu() {
-      updateToolMenu({ open: false, anchor: null, items: [] })
-    }
-
-    /** Open the overflow menu, or close it when it is already open. */
-    function openToolMenu(rect, items) {
-      if (state.toolMenu.open) {
-        cancelToolMenu()
-        return
-      }
-      updateToolMenu({ open: true, anchor: rect || null, items: Array.isArray(items) ? items : [] })
-    }
-
     /** Open the confirmation popover (a second press closes it). */
     function openRestart(rect, running) {
       if (state.restart.phase === 'confirming') {
@@ -813,20 +698,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         manual: '',
         copied: false
       })
-    }
-
-    function countRunningSessions(statuses) {
-      let count = 0
-      if (statuses && typeof statuses.forEach === 'function') {
-        statuses.forEach(function countOne(entry) {
-          if (entry && entry.running === true) count += 1
-        })
-      }
-      return count
-    }
-
-    function useNoRunningSessions() {
-      return 0
     }
 
     function formatUptime(startedAt, t) {
@@ -1435,18 +1306,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       )
     }
 
-    /** Horizontal ellipsis: the toolbox overflow menu entry. */
-    function IconMore(props) {
-      const size = props && props.size ? props.size : 18
-      return h(
-        'svg',
-        { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
-        h('circle', { cx: 5.4, cy: 12, r: 1.5, fill: 'currentColor' }),
-        h('circle', { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' }),
-        h('circle', { cx: 18.6, cy: 12, r: 1.5, fill: 'currentColor' })
-      )
-    }
-
     function IconClose(props) {
       const size = props && props.size ? props.size : 14
       return h(
@@ -1492,190 +1351,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         { className: 'dsh-toolbox-element-chip', title: label, 'data-dsh-toolbox-ui': '' },
         h('span', { className: 'dsh-toolbox-element-chip-icon' }, h(IconCrosshair, { size: 12 })),
         h('span', { className: 'dsh-toolbox-element-chip-label' }, label)
-      )
-    }
-
-    /**
-     * One tray button. Owns only its hover/focus tooltip delay; pressing is the
-     * tool's, so adding another tool is another descriptor in the tray.
-     */
-    function TrayTool(props) {
-      const ref = React.useRef(null)
-      const timer = React.useRef(0)
-      const labelRef = React.useRef(props.label)
-
-      React.useEffect(
-        function syncLabel() {
-          labelRef.current = props.label
-        },
-        [props.label]
-      )
-
-      React.useEffect(
-        function clearHoverTimer() {
-          return function cleanup() {
-            window.clearTimeout(timer.current)
-            timer.current = 0
-            if (state.tip) update({ tip: null })
-          }
-        },
-        []
-      )
-
-      function hideTip() {
-        window.clearTimeout(timer.current)
-        timer.current = 0
-        if (state.tip) update({ tip: null })
-      }
-
-      function scheduleTip() {
-        window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(function showTip() {
-          timer.current = 0
-          const button = ref.current
-          if (!button) return
-          const rect = button.getBoundingClientRect()
-          update({
-            tip: {
-              text: labelRef.current,
-              rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
-            }
-          })
-        }, 140)
-      }
-
-      function handlePress() {
-        window.clearTimeout(timer.current)
-        timer.current = 0
-        if (state.tip) update({ tip: null })
-        const button = ref.current
-        const rect = button ? button.getBoundingClientRect() : null
-        props.onPress(
-          rect
-            ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
-            : null
-        )
-      }
-
-      return h(
-        'button',
-        {
-          ref: ref,
-          type: 'button',
-          className: 'dsh-toolbox-tool' + (props.active ? ' is-active' : ''),
-          'data-dsh-toolbox-ui': '',
-          'aria-label': props.label,
-          'aria-pressed': props.active === true,
-          onMouseEnter: scheduleTip,
-          onMouseLeave: hideTip,
-          onFocus: scheduleTip,
-          onBlur: hideTip,
-          onClick: handlePress
-        },
-        h(props.icon, { size: 18 })
-      )
-    }
-
-    /**
-     * The resident entry in the sidebar footer (`sidebar.footer.action`),
-     * rendered to the right of the account/Settings row. Living inside the
-     * sidebar's own layout keeps it below host modals, so it never covers the
-     * task list, the account menu or the Settings dialog. One cell per tool;
-     * the icon is the whole entry, the short label lives in the hover tooltip.
-     */
-    function ToolboxFooter(props) {
-      const t = typeof props.t === 'function' ? props.t : function fallback(key) { return key }
-      const snapshot = useStore()
-      const picking = snapshot.picking === true
-      const wide = props.wide !== false
-      const useSessionStatus = typeof props.useSessionStatus === 'function' ? props.useSessionStatus : useNoRunningSessions
-      const runningCount = useSessionStatus(countRunningSessions)
-
-      // The dedicated row only exists in wide mode; the marker scopes the
-      // footer-actions wrap rule that gives the toolbox its own line.
-      React.useEffect(
-        function markFooterRow() {
-          if (!wide) {
-            document.documentElement.removeAttribute('data-dsh-toolbox')
-            document.documentElement.setAttribute('data-dsh-toolbox-rail', '')
-            return function releaseRailRow() {
-              document.documentElement.removeAttribute('data-dsh-toolbox-rail')
-            }
-          }
-          document.documentElement.removeAttribute('data-dsh-toolbox-rail')
-          document.documentElement.setAttribute('data-dsh-toolbox', '')
-          return function releaseFooterRow() {
-            document.documentElement.removeAttribute('data-dsh-toolbox')
-          }
-        },
-        [wide]
-      )
-
-      function togglePicking() {
-        if (state.picking) {
-          update({ picking: false, candidate: null, tip: null })
-          return
-        }
-        update({ picking: true, candidate: null, tip: null, toast: null })
-      }
-
-      const tools = [
-        {
-          id: 'element-picker',
-          label: picking ? t('tool.exit') : t('tool.select'),
-          icon: IconCrosshair,
-          active: picking,
-          run: togglePicking
-        }
-      ]
-
-      if (snapshot.restart.available === true) {
-        tools.push({
-          id: 'restart',
-          label: t('restart.tool'),
-          icon: IconRestart,
-          active: false,
-          run: function runRestart(rect) {
-            openRestart(rect, runningCount)
-          }
-        })
-      }
-
-      const overflow = tools.length > MAX_VISIBLE_TOOLS
-      const visible = overflow ? tools.slice(0, MAX_VISIBLE_TOOLS - 1) : tools
-      const hidden = overflow ? tools.slice(MAX_VISIBLE_TOOLS - 1) : []
-
-      const cells = visible.map(function renderTool(tool) {
-        return h(TrayTool, {
-          key: tool.id,
-          label: tool.label,
-          icon: tool.icon,
-          active: tool.active,
-          onPress: tool.run
-        })
-      })
-
-      if (hidden.length > 0) {
-        cells.push(
-          h(TrayTool, {
-            key: 'toolbox-more',
-            label: t('tool.more'),
-            icon: IconMore,
-            active: snapshot.toolMenu.open === true,
-            onPress: function openMore(rect) {
-              openToolMenu(rect, hidden)
-            }
-          })
-        )
-      }
-
-      return h(
-        'div',
-        {
-          className: 'dsh-toolbox-foot' + (wide ? ' dsh-toolbox-foot-float' : ''),
-          'data-dsh-toolbox-ui': ''
-        },
-        cells
       )
     }
 
@@ -1776,35 +1451,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           }
         },
         [confirmingRestart]
-      )
-
-      // The overflow menu closes on Escape and on any press outside it.
-      const toolMenuOpen = snapshot.toolMenu.open === true
-      React.useEffect(
-        function bindToolMenu() {
-          if (!toolMenuOpen) return undefined
-          function onKeyDown(event) {
-            if (event.key !== 'Escape') return
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            cancelToolMenu()
-          }
-          function onPointerDown(event) {
-            const target = event.target
-            if (target && typeof target.closest === 'function') {
-              if (target.closest('.dsh-toolbox-menu')) return
-              if (target.closest('[data-dsh-toolbox-ui]')) return
-            }
-            cancelToolMenu()
-          }
-          window.addEventListener('keydown', onKeyDown, true)
-          window.addEventListener('pointerdown', onPointerDown, true)
-          return function detach() {
-            window.removeEventListener('keydown', onKeyDown, true)
-            window.removeEventListener('pointerdown', onPointerDown, true)
-          }
-        },
-        [toolMenuOpen]
       )
 
       // A captured click must never also press the host control underneath.
@@ -2042,48 +1688,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         )
       }
 
-      function renderToolMenu() {
-        const menu = snapshot.toolMenu
-        if (!menu.open) return null
-        const anchor = menu.anchor
-        const width = 208
-        let left = 8
-        let bottom = 72
-        if (anchor) {
-          left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))
-          bottom = Math.max(8, window.innerHeight - anchor.top + 8)
-        }
-        return h(
-          'div',
-          {
-            className: 'dsh-toolbox-menu',
-            'data-dsh-toolbox-ui': '',
-            role: 'menu',
-            'aria-label': t('tool.more'),
-            style: { left: left, bottom: bottom }
-          },
-          menu.items.map(function renderItem(tool, index) {
-            return h(
-              'button',
-              {
-                key: tool.id,
-                type: 'button',
-                role: 'menuitem',
-                autoFocus: index === 0,
-                className: 'dsh-toolbox-menu-item',
-                onClick: function pick() {
-                  const rect = menu.anchor
-                  cancelToolMenu()
-                  tool.run(rect)
-                }
-              },
-              h(tool.icon, { size: 16 }),
-              h('span', null, tool.label)
-            )
-          })
-        )
-      }
-
       function renderRestartDialog() {
         const restart = snapshot.restart
         if (restart.phase !== 'confirming') return null
@@ -2227,7 +1831,6 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           snapshot.picking ? renderHighlight() : null,
           renderTip(),
           renderToast(),
-          renderToolMenu(),
           renderRestartDialog(),
           renderRestartOverlay()
         ),
@@ -2276,16 +1879,49 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           )
         })
 
-        ctx.slots.inject('sidebar.footer.action', function injectFooterAction() {
-          return ctx.slots.register(
-            {
-              name: 'sidebar.footer.action',
-              id: 'toolbox',
-              order: 30,
-              locale: NS
-            },
-            ToolboxFooter
-          )
+        // Global entries: contributed to the shared dock registry, not a raw slot.
+        ctx.inject(['dock'], function registerDockEntries(dockCtx) {
+          const disposers = [
+            dockCtx.dock.register({
+              id: 'element-picker',
+              label: function label() {
+                return state.picking ? t('tool.exit') : t('tool.select')
+              },
+              icon: IconCrosshair,
+              section: 'tool',
+              order: 10,
+              useActive: function useActive() {
+                return useToolboxValue(function select(value) {
+                  return value.picking === true
+                })
+              },
+              run: togglePicking
+            }),
+            dockCtx.dock.register({
+              id: 'restart',
+              label: function label() {
+                return t('restart.tool')
+              },
+              icon: IconRestart,
+              section: 'tool',
+              order: 20,
+              useVisible: function useVisible() {
+                return useToolboxValue(function select(value) {
+                  return value.restart.available === true
+                })
+              },
+              run: function run(context) {
+                const anchor = context && context.anchor ? context.anchor : null
+                const running = context && typeof context.runningSessions === 'number' ? context.runningSessions : 0
+                openRestart(anchor, running)
+              }
+            })
+          ]
+          return function disposeEntries() {
+            disposers.forEach(function dispose(entry) {
+              entry()
+            })
+          }
         })
 
         ctx.slots.inject('shell.overlay', function injectHost() {
@@ -2321,8 +1957,7 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
                 candidate: null,
                 tip: null,
                 toast: null,
-                restart: Object.assign({}, RESTART_DEFAULT),
-                toolMenu: { open: false, anchor: null, items: [] }
+                restart: Object.assign({}, RESTART_DEFAULT)
               })
             }
           },
