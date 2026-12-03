@@ -2046,13 +2046,14 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
             'aria-label': t('tool.more'),
             style: { left: left, bottom: bottom }
           },
-          menu.items.map(function renderItem(tool) {
+          menu.items.map(function renderItem(tool, index) {
             return h(
               'button',
               {
                 key: tool.id,
                 type: 'button',
                 role: 'menuitem',
+                autoFocus: index === 0,
                 className: 'dsh-toolbox-menu-item',
                 onClick: function pick() {
                   const rect = menu.anchor
