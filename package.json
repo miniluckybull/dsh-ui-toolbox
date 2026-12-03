@@ -1,15 +1,16 @@
 {
   "name": "dsh-ui-toolbox",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "main": "./index.js",
-  "description": "A resident UI toolbox for DeepSeek Harness, parked in the sidebar footer next to the account row. Its element picker captures any app element's React component, CSS selector, box, text and key styles and inserts it into the composer as a compact reference chip; the full context still reaches the model.",
+  "description": "A resident UI toolbox for DeepSeek Harness, parked in the sidebar footer next to the account row. Its element picker captures any app element and inserts it into the composer as a compact reference chip; its restart tool restarts the DSH process and brings the page back automatically.",
   "keywords": [
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
     "toolbox",
     "element-picker",
+    "restart",
     "ui",
     "inspector"
   ],
@@ -62,5 +63,8 @@
         "@deepseek-ai/dsh-client-ui-input-trigger"
       ]
     }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   }
 }

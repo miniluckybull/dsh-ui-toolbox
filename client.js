@@ -11,10 +11,15 @@
  *                                                  the account menu or the Settings dialog.
  *   2. shell.overlay        id "toolbox"         — hosts one body portal with the transient
  *                                                  picker UI: highlight box, hover tooltip,
- *                                                  picking hint and result toast. The portal
+ *                                                  picking hint and result toast, plus the
+ *                                                  restart confirmation popover and the
+ *                                                  restart/recovery overlay. The portal
  *                                                  paints above host modals (Settings uses
- *                                                  z-index 1000) so picking feedback stays
- *                                                  visible; only the icon lives in the sidebar.
+ *                                                  z-index 1000) so feedback stays visible.
+ *   2b. restart tool        (Host half)          — a second footer icon asks the Host to
+ *                                                  restart this DSH process, then polls the
+ *                                                  Host's boot id and reloads the page once a
+ *                                                  new process answers.
  *   3. conversation.composer.dock id "toolbox-bridge" — publishes the session's
  *                                                  InputActions + session id so a capture
  *                                                  can insert a compact reference chip
@@ -60,6 +65,31 @@ window.__ModuleLoader__.load({
       'tool.exit': '退出选取',
       'picking.hint': '单击采集 · ↑↓ 切换层级 · Esc 取消',
       'picking.cancel': '退出选取',
+      'restart.tool': '重启 DSH',
+      'restart.title': '重启 DSH？',
+      'restart.desc': '页面会短暂断开（约 3–5 秒），之后自动恢复；已保存的对话不会丢失。',
+      'restart.running': '有 {count} 个会话正在运行，重启会中断它们。',
+      'restart.meta': '当前 v{version} · {mode} · 已运行 {uptime}',
+      'restart.cancel': '取消',
+      'restart.confirm': '重启',
+      'restart.confirmInterrupt': '中断并重启',
+      'restart.waiting': '正在重启 DSH…',
+      'restart.waitingHint': '连接恢复后会自动刷新页面',
+      'restart.elapsed': '已等待 {seconds} 秒',
+      'restart.failedTitle': '重启似乎没有成功',
+      'restart.failedHint': '可以在终端手动执行：',
+      'restart.copy': '复制',
+      'restart.copied': '已复制',
+      'restart.copyFailed': '复制失败，请手动选择命令',
+      'restart.refresh': '仍然刷新',
+      'restart.close': '关闭',
+      'restart.mode.launchd': 'launchd',
+      'restart.mode.systemd': 'systemd',
+      'restart.mode.custom': '自定义命令',
+      'restart.mode.exit': '守护进程',
+      'restart.mode.respawn': '前台进程',
+      'restart.uptimeMinutes': '{minutes} 分钟',
+      'restart.uptimeHours': '{hours} 小时 {minutes} 分',
       'toast.elementAdded': '已添加元素引用',
       'toast.elementQueued': '已暂存元素引用，进入会话后自动插入',
       'toast.queuedInserted': '已插入暂存的元素引用',
@@ -81,6 +111,31 @@ window.__ModuleLoader__.load({
       'tool.exit': 'Stop picking',
       'picking.hint': 'Click to capture · ↑↓ change level · Esc to cancel',
       'picking.cancel': 'Stop picking',
+      'restart.tool': 'Restart DSH',
+      'restart.title': 'Restart DSH?',
+      'restart.desc': 'The page disconnects for 3–5 seconds, then recovers automatically. Saved conversations are kept.',
+      'restart.running': '{count} session(s) are running; restarting interrupts them.',
+      'restart.meta': 'v{version} · {mode} · up {uptime}',
+      'restart.cancel': 'Cancel',
+      'restart.confirm': 'Restart',
+      'restart.confirmInterrupt': 'Interrupt and restart',
+      'restart.waiting': 'Restarting DSH…',
+      'restart.waitingHint': 'The page refreshes once the connection is back',
+      'restart.elapsed': 'Waiting for {seconds}s',
+      'restart.failedTitle': 'The restart did not seem to succeed',
+      'restart.failedHint': 'Run this in a terminal:',
+      'restart.copy': 'Copy',
+      'restart.copied': 'Copied',
+      'restart.copyFailed': 'Copy failed — select the command manually',
+      'restart.refresh': 'Reload anyway',
+      'restart.close': 'Close',
+      'restart.mode.launchd': 'launchd',
+      'restart.mode.systemd': 'systemd',
+      'restart.mode.custom': 'custom command',
+      'restart.mode.exit': 'supervised',
+      'restart.mode.respawn': 'foreground',
+      'restart.uptimeMinutes': '{minutes} min',
+      'restart.uptimeHours': '{hours} h {minutes} min',
       'toast.elementAdded': 'Element reference added',
       'toast.elementQueued': 'Element reference saved — it will be inserted when you open a chat',
       'toast.queuedInserted': 'Saved element references inserted',
@@ -98,11 +153,25 @@ window.__ModuleLoader__.load({
     //#endregion
 
     //#region constants
+    const RESTART_DEFAULT = {
+      phase: 'idle',
+      available: null,
+      info: null,
+      anchor: null,
+      running: 0,
+      startedAt: 0,
+      now: 0,
+      error: '',
+      manual: '',
+      copied: false
+    }
+
     const STORE_DEFAULT = {
       picking: false,
       candidate: null,
       tip: null,
-      toast: null
+      toast: null,
+      restart: Object.assign({}, RESTART_DEFAULT)
     }
 
     const STYLE_KEYS = [
@@ -173,7 +242,14 @@ window.__ModuleLoader__.load({
   width: 36px;
   height: 36px;
 }
+.dsh-toolbox-foot:not(.dsh-toolbox-foot-float) {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
 html[data-dsh-toolbox-footer] [class*="settingsArea"] { width: calc(100% - 38px); }
+html[data-dsh-toolbox-footer="2"] [class*="settingsArea"] { width: calc(100% - 68px); }
+html[data-dsh-toolbox-footer="3"] [class*="settingsArea"] { width: calc(100% - 98px); }
 .dsh-toolbox-tool {
   display: inline-flex;
   align-items: center;
@@ -320,6 +396,120 @@ html[data-dsh-toolbox-footer] [class*="settingsArea"] { width: calc(100% - 38px)
 }
 .dsh-toolbox-element-chip-icon { display: inline-flex; flex: none; color: var(--dsw-alias-state-business-primary); }
 .dsh-toolbox-element-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-toolbox-restart-pop {
+  position: fixed;
+  z-index: 1106;
+  box-sizing: border-box;
+  width: 296px;
+  max-width: calc(100vw - 16px);
+  padding: 14px 16px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-button-elevated-fill, #1f1f1f));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-panel, var(--dsw-elevation-soft));
+  font-size: 13px;
+  line-height: 20px;
+  animation: dsh-toolbox-pop-in 0.12s var(--ds-ease-in-out, ease-out);
+}
+@keyframes dsh-toolbox-pop-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.dsh-toolbox-pop-title { font-size: 13px; font-weight: 600; line-height: 20px; }
+.dsh-toolbox-pop-text { margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dsh-toolbox-pop-warn {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-toolbox-pop-meta { margin-top: 8px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }
+.dsh-toolbox-pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dsh-toolbox-btn {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dsh-toolbox-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-toolbox-btn-primary {
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill, var(--dsw-alias-state-business-primary));
+  color: var(--dsw-alias-label-primary-foreground, #fff);
+  font-weight: 500;
+}
+.dsh-toolbox-btn-primary:hover { background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-button-primary-fill)); }
+.dsh-toolbox-btn-danger {
+  border-color: transparent;
+  background: var(--dsw-alias-state-error-primary);
+  color: #fff;
+  font-weight: 500;
+}
+.dsh-toolbox-btn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+.dsh-toolbox-restart-overlay {
+  position: fixed;
+  z-index: 1110;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, #000 38%, transparent);
+  pointer-events: auto;
+}
+.dsh-toolbox-restart-card {
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  padding: 20px 22px 16px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-xl, 16px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-button-elevated-fill, #1f1f1f));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-panel, var(--dsw-elevation-soft));
+}
+.dsh-toolbox-restart-head { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; line-height: 22px; }
+.dsh-toolbox-restart-head > svg { color: var(--dsw-alias-state-error-primary); flex: none; }
+.dsh-toolbox-spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--dsw-alias-label-tertiary) 40%, transparent);
+  border-top-color: var(--dsw-alias-state-business-primary);
+  animation: dsh-toolbox-spin 0.8s linear infinite;
+}
+@keyframes dsh-toolbox-spin { to { transform: rotate(360deg); } }
+.dsh-toolbox-restart-hint { margin-top: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dsh-toolbox-restart-elapsed { margin-top: 10px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.dsh-toolbox-restart-code {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-skeleton, rgba(127, 127, 127, 0.14));
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  line-height: 16px;
+  word-break: break-all;
+}
+.dsh-toolbox-restart-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .dsh-toolbox-restart-pop { animation: none; }
+  .dsh-toolbox-spinner { animation: none; }
+}
 html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
 @keyframes dsh-toolbox-toast-enter {
   from { opacity: 0; transform: translate(-50%, -6px); }
@@ -378,6 +568,241 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         []
       )
       return snapshot
+    }
+    //#endregion
+
+    //#region restart
+    /**
+     * Restart lives in two halves: the browser asks the Host once, then polls
+     * the Host's boot id until a *different* process answers. Only then is the
+     * page reloaded, so an old process that is still alive cannot be mistaken
+     * for a successful restart.
+     */
+    const RESTART_API = '/dsh-ui-toolbox/api'
+    const restartTimers = { poll: 0, tick: 0 }
+
+    function updateRestart(patch) {
+      update({ restart: Object.assign({}, RESTART_DEFAULT, state.restart, patch) })
+    }
+
+    function stopRestartTimers() {
+      if (restartTimers.poll) {
+        window.clearTimeout(restartTimers.poll)
+        restartTimers.poll = 0
+      }
+      if (restartTimers.tick) {
+        window.clearInterval(restartTimers.tick)
+        restartTimers.tick = 0
+      }
+    }
+
+    function restartSignal(ms) {
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        return AbortSignal.timeout(ms)
+      }
+      const controller = new AbortController()
+      window.setTimeout(function abort() {
+        controller.abort()
+      }, ms)
+      return controller.signal
+    }
+
+    /** Ask the Host for its identity; hides the restart icon when absent. */
+    async function probeRestart() {
+      try {
+        const response = await fetch(RESTART_API + '/state', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          signal: restartSignal(2500)
+        })
+        if (!response.ok) throw new Error('HTTP ' + String(response.status))
+        const data = await response.json()
+        if (!data || data.ok !== true || typeof data.bootId !== 'string') throw new Error('bad payload')
+        updateRestart({ available: data.canRestart === true, info: data })
+      } catch (error) {
+        updateRestart({ available: false, info: null })
+      }
+    }
+
+    function startRestartTicker() {
+      if (restartTimers.tick) return
+      restartTimers.tick = window.setInterval(function tick() {
+        if (state.restart.phase !== 'restarting') {
+          stopRestartTimers()
+          return
+        }
+        updateRestart({ now: Date.now() })
+      }, 1000)
+    }
+
+    function cancelRestart() {
+      stopRestartTimers()
+      updateRestart({ phase: 'idle', anchor: null, error: '', manual: '', copied: false })
+    }
+
+    function failRestart(reason) {
+      stopRestartTimers()
+      const info = state.restart.info
+      updateRestart({
+        phase: 'failed',
+        error: String(reason || ''),
+        manual: info && typeof info.manual === 'string' ? info.manual : ''
+      })
+    }
+
+    async function requestRestart() {
+      const info = state.restart.info
+      const previousBoot = info && typeof info.bootId === 'string' ? info.bootId : ''
+      const timeoutMs = info && Number.isFinite(info.timeoutMs) ? info.timeoutMs : 60000
+      updateRestart({
+        phase: 'restarting',
+        startedAt: Date.now(),
+        now: Date.now(),
+        error: '',
+        manual: '',
+        copied: false,
+        anchor: null
+      })
+      startRestartTicker()
+      try {
+        const response = await fetch(RESTART_API + '/restart', {
+          method: 'POST',
+          headers: { 'x-dsh-toolbox-action': 'restart' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: restartSignal(5000)
+        })
+        const data = await response.json().catch(function empty() {
+          return null
+        })
+        if (!response.ok || !data || data.ok !== true) {
+          failRestart(data && data.error ? String(data.error) : 'HTTP ' + String(response.status))
+          return
+        }
+        pollForBoot(previousBoot || data.bootId, Date.now() + timeoutMs)
+      } catch (error) {
+        // The process can die before the response is read; keep waiting on the
+        // boot id captured during the probe instead of reporting a failure.
+        if (previousBoot) pollForBoot(previousBoot, Date.now() + timeoutMs)
+        else failRestart(error && error.message ? error.message : String(error))
+      }
+    }
+
+    function pollForBoot(previousBoot, deadline) {
+      function schedule(delay) {
+        restartTimers.poll = window.setTimeout(attempt, delay)
+      }
+      async function attempt() {
+        if (state.restart.phase !== 'restarting') return
+        if (Date.now() > deadline) {
+          failRestart('timeout')
+          return
+        }
+        try {
+          const response = await fetch(RESTART_API + '/state', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            signal: restartSignal(1500)
+          })
+          if (response.ok) {
+            const data = await response.json()
+            if (data && data.ok === true && typeof data.bootId === 'string' && data.bootId !== previousBoot) {
+              stopRestartTimers()
+              updateRestart({ phase: 'recovered' })
+              window.location.reload()
+              return
+            }
+          }
+        } catch (error) {
+          /* the listener is still down */
+        }
+        if (state.restart.phase === 'restarting') schedule(600)
+      }
+      schedule(400)
+    }
+
+    /** Open the confirmation popover (a second press closes it). */
+    function openRestart(rect, running) {
+      if (state.restart.phase === 'confirming') {
+        cancelRestart()
+        return
+      }
+      if (state.restart.phase !== 'idle') return
+      updateRestart({
+        phase: 'confirming',
+        anchor: rect || null,
+        running: typeof running === 'number' ? running : 0,
+        startedAt: 0,
+        now: 0,
+        error: '',
+        manual: '',
+        copied: false
+      })
+    }
+
+    function countRunningSessions(statuses) {
+      let count = 0
+      if (statuses && typeof statuses.forEach === 'function') {
+        statuses.forEach(function countOne(entry) {
+          if (entry && entry.running === true) count += 1
+        })
+      }
+      return count
+    }
+
+    function useNoRunningSessions() {
+      return 0
+    }
+
+    function formatUptime(startedAt, t) {
+      const start = Date.parse(startedAt)
+      if (!Number.isFinite(start)) return ''
+      const minutes = Math.max(0, Math.floor((Date.now() - start) / 60000))
+      if (minutes < 60) return t('restart.uptimeMinutes', { minutes: minutes })
+      const hours = Math.floor(minutes / 60)
+      return t('restart.uptimeHours', { hours: hours, minutes: minutes % 60 })
+    }
+
+    function restartModeLabel(t, mode) {
+      const key = 'restart.mode.' + String(mode || '')
+      const text = t(key)
+      return text === key ? String(mode || '') : text
+    }
+
+    function copyText(text) {
+      return new Promise(function executor(resolve) {
+        function fallback() {
+          try {
+            const area = document.createElement('textarea')
+            area.value = text
+            area.setAttribute('readonly', '')
+            area.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;'
+            document.body.appendChild(area)
+            area.select()
+            const ok = document.execCommand('copy')
+            document.body.removeChild(area)
+            resolve(ok === true)
+          } catch (error) {
+            resolve(false)
+          }
+        }
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(
+              function copied() {
+                resolve(true)
+              },
+              function failed() {
+                fallback()
+              }
+            )
+            return
+          }
+        } catch (error) {
+          /* fall through to the legacy path */
+        }
+        fallback()
+      })
     }
     //#endregion
 
@@ -913,6 +1338,28 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       )
     }
 
+    /** Restart glyph: circular arrow with an open top-right quadrant. */
+    function IconRestart(props) {
+      const size = props && props.size ? props.size : 18
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h('path', {
+          d: 'M19.6 12a7.6 7.6 0 1 1-2.23-5.37',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round'
+        }),
+        h('path', {
+          d: 'M20 4.4V9.6h-5.2',
+          stroke: 'currentColor',
+          strokeWidth: 1.7,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round'
+        })
+      )
+    }
+
     function IconClose(props) {
       const size = props && props.size ? props.size : 14
       return h(
@@ -1014,7 +1461,13 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         window.clearTimeout(timer.current)
         timer.current = 0
         if (state.tip) update({ tip: null })
-        props.onPress()
+        const button = ref.current
+        const rect = button ? button.getBoundingClientRect() : null
+        props.onPress(
+          rect
+            ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
+            : null
+        )
       }
 
       return h(
@@ -1026,6 +1479,7 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           'data-dsh-toolbox-ui': '',
           'aria-label': props.label,
           'aria-pressed': props.active === true,
+          style: props.style || undefined,
           onMouseEnter: scheduleTip,
           onMouseLeave: hideTip,
           onFocus: scheduleTip,
@@ -1048,18 +1502,25 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
       const snapshot = useStore()
       const picking = snapshot.picking === true
       const wide = props.wide !== false
+      const useSessionStatus = typeof props.useSessionStatus === 'function' ? props.useSessionStatus : useNoRunningSessions
+      const runningCount = useSessionStatus(countRunningSessions)
+      const toolCount = snapshot.restart.available === true ? 2 : 1
 
-      // In wide mode the icon overlays the right end of the account row, so the
-      // host settings area is narrowed while this entry is mounted.
+      // In wide mode the icons overlay the right end of the account row, so the
+      // host settings area is narrowed while this entry is mounted; the value
+      // carries the icon count so the rule scales with the toolbox.
       React.useEffect(
         function reserveFooterSpace() {
-          if (!wide) return undefined
-          document.documentElement.setAttribute('data-dsh-toolbox-footer', '')
+          if (!wide) {
+            document.documentElement.removeAttribute('data-dsh-toolbox-footer')
+            return undefined
+          }
+          document.documentElement.setAttribute('data-dsh-toolbox-footer', String(toolCount))
           return function releaseFooterSpace() {
             document.documentElement.removeAttribute('data-dsh-toolbox-footer')
           }
         },
-        [wide]
+        [wide, toolCount]
       )
 
       function togglePicking() {
@@ -1080,18 +1541,31 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         }
       ]
 
+      if (snapshot.restart.available === true) {
+        tools.push({
+          id: 'restart',
+          label: t('restart.tool'),
+          icon: IconRestart,
+          active: false,
+          run: function runRestart(rect) {
+            openRestart(rect, runningCount)
+          }
+        })
+      }
+
       return h(
         'div',
         {
           className: 'dsh-toolbox-foot' + (wide ? ' dsh-toolbox-foot-float' : ''),
           'data-dsh-toolbox-ui': ''
         },
-        tools.map(function renderTool(tool) {
+        tools.map(function renderTool(tool, index) {
           return h(TrayTool, {
             key: tool.id,
             label: tool.label,
             icon: tool.icon,
             active: tool.active,
+            style: wide ? { right: 2 + index * 30 } : null,
             onPress: tool.run
           })
         })
@@ -1157,6 +1631,44 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           tRef.current = t
         },
         [t]
+      )
+
+      // Ask the Host whether it owns a restart endpoint; a host without it
+      // (older version, or a non-Web runtime) simply gets no restart icon.
+      React.useEffect(function loadRestartService() {
+        probeRestart()
+        return function cleanup() {
+          stopRestartTimers()
+        }
+      }, [])
+
+      // Confirmation popover: Escape and an outside press dismiss it.
+      const confirmingRestart = snapshot.restart.phase === 'confirming'
+      React.useEffect(
+        function bindRestartDialog() {
+          if (!confirmingRestart) return undefined
+          function onKeyDown(event) {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            cancelRestart()
+          }
+          function onPointerDown(event) {
+            const target = event.target
+            if (target && typeof target.closest === 'function') {
+              if (target.closest('.dsh-toolbox-restart-pop')) return
+              if (target.closest('[data-dsh-toolbox-ui]')) return
+            }
+            cancelRestart()
+          }
+          window.addEventListener('keydown', onKeyDown, true)
+          window.addEventListener('pointerdown', onPointerDown, true)
+          return function detach() {
+            window.removeEventListener('keydown', onKeyDown, true)
+            window.removeEventListener('pointerdown', onPointerDown, true)
+          }
+        },
+        [confirmingRestart]
       )
 
       // A captured click must never also press the host control underneath.
@@ -1394,6 +1906,122 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         )
       }
 
+      function renderRestartDialog() {
+        const restart = snapshot.restart
+        if (restart.phase !== 'confirming') return null
+        const anchor = restart.anchor
+        const width = 296
+        let left = 8
+        let bottom = 72
+        if (anchor) {
+          left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))
+          bottom = Math.max(8, window.innerHeight - anchor.top + 8)
+        }
+        const info = restart.info
+        const meta = info
+          ? t('restart.meta', {
+              version: info.pluginVersion || '—',
+              mode: restartModeLabel(t, info.mode),
+              uptime: formatUptime(info.startedAt, t) || '—'
+            })
+          : ''
+        const running = restart.running > 0 ? restart.running : 0
+        return h(
+          'div',
+          {
+            className: 'dsh-toolbox-restart-pop',
+            'data-dsh-toolbox-ui': '',
+            role: 'dialog',
+            'aria-modal': 'false',
+            'aria-labelledby': 'dsh-toolbox-restart-title',
+            style: { left: left, bottom: bottom }
+          },
+          h('div', { className: 'dsh-toolbox-pop-title', id: 'dsh-toolbox-restart-title' }, t('restart.title')),
+          h('div', { className: 'dsh-toolbox-pop-text' }, t('restart.desc')),
+          running > 0 ? h('div', { className: 'dsh-toolbox-pop-warn' }, t('restart.running', { count: running })) : null,
+          meta ? h('div', { className: 'dsh-toolbox-pop-meta' }, meta) : null,
+          h(
+            'div',
+            { className: 'dsh-toolbox-pop-actions' },
+            h('button', { type: 'button', className: 'dsh-toolbox-btn', onClick: cancelRestart }, t('restart.cancel')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsh-toolbox-btn ' + (running > 0 ? 'dsh-toolbox-btn-danger' : 'dsh-toolbox-btn-primary'),
+                autoFocus: true,
+                onClick: requestRestart
+              },
+              running > 0 ? t('restart.confirmInterrupt') : t('restart.confirm')
+            )
+          )
+        )
+      }
+
+      function copyRestartCommand() {
+        const manual = state.restart.manual
+        if (!manual) return
+        copyText(manual).then(function copied(ok) {
+          if (ok) updateRestart({ copied: true })
+          else notify(tRef.current('restart.copyFailed'), 'error')
+        })
+      }
+
+      function renderRestartOverlay() {
+        const restart = snapshot.restart
+        if (restart.phase !== 'restarting' && restart.phase !== 'failed') return null
+        const waiting = restart.phase === 'restarting'
+        const seconds = restart.startedAt ? Math.max(0, Math.round(((restart.now || Date.now()) - restart.startedAt) / 1000)) : 0
+        return h(
+          'div',
+          {
+            className: 'dsh-toolbox-restart-overlay',
+            'data-dsh-toolbox-ui': '',
+            role: 'alertdialog',
+            'aria-modal': 'true',
+            'aria-label': waiting ? t('restart.waiting') : t('restart.failedTitle')
+          },
+          h(
+            'div',
+            { className: 'dsh-toolbox-restart-card' },
+            h(
+              'div',
+              { className: 'dsh-toolbox-restart-head' },
+              waiting ? h('span', { className: 'dsh-toolbox-spinner', 'aria-hidden': true }) : h(IconAlert, { size: 16 }),
+              h('span', null, waiting ? t('restart.waiting') : t('restart.failedTitle'))
+            ),
+            waiting
+              ? [
+                  h('div', { key: 'hint', className: 'dsh-toolbox-restart-hint' }, t('restart.waitingHint')),
+                  h('div', { key: 'elapsed', className: 'dsh-toolbox-restart-elapsed' }, t('restart.elapsed', { seconds: seconds }))
+                ]
+              : [
+                  h('div', { key: 'hint', className: 'dsh-toolbox-restart-hint' }, t('restart.failedHint')),
+                  restart.manual ? h('div', { key: 'code', className: 'dsh-toolbox-restart-code' }, restart.manual) : null,
+                  h(
+                    'div',
+                    { key: 'actions', className: 'dsh-toolbox-restart-actions' },
+                    restart.manual
+                      ? h('button', { type: 'button', className: 'dsh-toolbox-btn', onClick: copyRestartCommand }, restart.copied ? t('restart.copied') : t('restart.copy'))
+                      : null,
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'dsh-toolbox-btn',
+                        onClick: function reload() {
+                          window.location.reload()
+                        }
+                      },
+                      t('restart.refresh')
+                    ),
+                    h('button', { type: 'button', className: 'dsh-toolbox-btn dsh-toolbox-btn-primary', onClick: cancelRestart }, t('restart.close'))
+                  )
+                ]
+          )
+        )
+      }
+
       function renderToast() {
         const toast = snapshot.toast
         if (!toast) return null
@@ -1420,7 +2048,9 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
           snapshot.picking ? renderPickBar() : null,
           snapshot.picking ? renderHighlight() : null,
           renderTip(),
-          renderToast()
+          renderToast(),
+          renderRestartDialog(),
+          renderRestartOverlay()
         ),
         document.body
       )
@@ -1506,7 +2136,14 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         ctx.effect(
           function clearUiOnDispose() {
             return function disposeUi() {
-              update({ picking: false, candidate: null, tip: null, toast: null })
+              stopRestartTimers()
+              update({
+                picking: false,
+                candidate: null,
+                tip: null,
+                toast: null,
+                restart: Object.assign({}, RESTART_DEFAULT)
+              })
             }
           },
           'toolbox: clear ui state'
