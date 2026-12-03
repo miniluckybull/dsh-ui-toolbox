@@ -148,6 +148,13 @@ async function resolveStrategy(config) {
     return descriptor('custom', { canRestart: true, command: config.command, manual: config.command })
   }
 
+  // A process this plugin respawned is an orphan (ppid 1) with no supervisor
+  // to bring it back, so it must keep using the respawn path for later
+  // restarts; the marker is inherited by every generation.
+  if (process.env.DSH_TOOLBOX_RESPAWN === '1') {
+    return descriptor('respawn', { manual: respawnManual() })
+  }
+
   const label = await launchdLabelForPid(process.pid)
   if (label) {
     const uid = typeof process.getuid === 'function' ? process.getuid() : ''
@@ -165,11 +172,14 @@ async function resolveStrategy(config) {
     return descriptor('exit', { supervisor: 'pm2', manual: 'pm2 restart <app>' })
   }
 
-  // Parent is init (launchd/systemd/docker init): the supervisor relaunches.
-  if (process.ppid === 1) {
-    return descriptor('exit', { supervisor: 'init', manual: '' })
+  // PID 1 means the process *is* the container's init: exiting lets the
+  // orchestrator restart the container.
+  if (process.pid === 1) {
+    return descriptor('exit', { supervisor: 'container', manual: '' })
   }
 
+  // Anything else (a terminal, an unidentified supervisor, an orphan) gets a
+  // detached respawn: it is the only path that guarantees a new process.
   return descriptor('respawn', { manual: respawnManual() })
 }
 
@@ -223,7 +233,7 @@ function spawnRespawn() {
     detached: true,
     stdio: 'ignore',
     cwd: process.cwd(),
-    env: process.env,
+    env: Object.assign({}, process.env, { DSH_TOOLBOX_RESPAWN: '1' }),
   })
   child.unref()
   exitSoon(300)

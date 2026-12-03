@@ -9,9 +9,19 @@
  */
 
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test, { after } from 'node:test'
 
 const MODULE = new URL('../index.js', import.meta.url)
+
+// Keep the audit log of these tests out of the real DSH home.
+const TEST_HOME = mkdtempSync(path.join(os.tmpdir(), 'toolbox-host-test-'))
+process.env.DSH_HOME = TEST_HOME
+after(() => {
+  rmSync(TEST_HOME, { recursive: true, force: true })
+})
 
 let version = 0
 async function loadPlugin(config) {

@@ -101,7 +101,9 @@ chip 在提交时展开成下面这段交给模型（对话界面里仍然折叠
 ```
 
 自动检测顺序：自定义命令 → macOS launchd（用本进程 PID 在 `launchctl list` 里反查 label）→
-Linux systemd user unit → 有守护进程则退出交给它重拉 → 前台进程则用分离式 respawn（等旧进程退出再拉起，避免端口抢占）。
+Linux systemd user unit → pm2（退出交给 pm2 重拉）→ PID 1 容器（退出交给编排器）→
+其它情况用分离式 respawn：助手先等旧进程退出，再用同一 argv 拉起并带上 `DSH_TOOLBOX_RESPAWN=1` 标记，
+所以后续代际仍然走 respawn，不会误判成「有守护进程」而退出不回来。
 
 安全边界：只接受同源浏览器请求（`Origin` / `Sec-Fetch-Site` + 自定义请求头）、默认只允许回环来源、
 15 秒限流、并发锁；请求体不携带任何命令，Host 只执行内置策略或配置里写死的命令；每次重启写一行审计到
