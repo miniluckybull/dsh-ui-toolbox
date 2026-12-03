@@ -2,13 +2,13 @@
  * DSH UI Toolbox — browser half (dsh-ui-toolbox).
  *
  * Surfaces:
- *   1. sidebar.footer.action id "toolbox"        — the resident tool entry, rendered in the
+ *   1. sidebar.footer.action id "toolbox"        — the resident tool row, rendered in the
  *                                                  sidebar footer beside the account/Settings
- *                                                  row. In wide mode the icon overlays the
- *                                                  right end of that row and the host settings
- *                                                  area is narrowed to make room; it never
- *                                                  floats, so it cannot cover the task list,
- *                                                  the account menu or the Settings dialog.
+ *                                                  row. It flows normally: the footer-actions
+ *                                                  row wraps, so the toolbox shares a line with
+ *                                                  other flowing footer entries and never covers
+ *                                                  a host button, the task list, the account
+ *                                                  menu or the Settings dialog.
  *   2. shell.overlay        id "toolbox"         — hosts one body portal with the transient
  *                                                  picker UI: highlight box, hover tooltip,
  *                                                  picking hint and result toast, plus the
@@ -219,11 +219,22 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 /* Sidebar footer entry. It lives in the sidebar's own footer slot (below host
-   modals) on a full-width row of its own: the host's footer-actions row wraps,
-   so the toolbox never overlays the Cordis panel or the account/Settings row.
-   Icons flow normally and are right-aligned; more than a few tools collapse
-   into the "more" menu. */
-html[data-dsh-toolbox] [class*="footerActions"] { flex-wrap: wrap; }
+   modals) and flows normally: the host's footer-actions row wraps and packs its
+   entries to the right, so the toolbox shares a line with other normally-flowed
+   footer icons (for example the mobile phone icon) and never overlays a host
+   button, the Cordis panel or the account/Settings row. More than a few tools
+   collapse into the "more" menu. */
+html[data-dsh-toolbox] [class*="footerActions"] {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+/* Collapsed rail: one vertical icon column, shared with other footer entries. */
+html[data-dsh-toolbox-rail] [class*="footerActions"] {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
 .dsh-toolbox-foot {
   box-sizing: border-box;
   display: flex;
@@ -231,12 +242,13 @@ html[data-dsh-toolbox] [class*="footerActions"] { flex-wrap: wrap; }
 }
 .dsh-toolbox-foot > .dsh-toolbox-tool { pointer-events: auto; }
 .dsh-toolbox-foot-float {
-  flex: 0 0 100%;
-  width: 100%;
+  flex: 0 1 auto;
+  width: auto;
   height: auto;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
+  margin-left: 2px;
   padding: 2px 2px 0;
 }
 .dsh-toolbox-foot-float > .dsh-toolbox-tool {
@@ -1585,8 +1597,12 @@ html[data-dsh-toolbox-picking] * { cursor: crosshair !important; }
         function markFooterRow() {
           if (!wide) {
             document.documentElement.removeAttribute('data-dsh-toolbox')
-            return undefined
+            document.documentElement.setAttribute('data-dsh-toolbox-rail', '')
+            return function releaseRailRow() {
+              document.documentElement.removeAttribute('data-dsh-toolbox-rail')
+            }
           }
+          document.documentElement.removeAttribute('data-dsh-toolbox-rail')
           document.documentElement.setAttribute('data-dsh-toolbox', '')
           return function releaseFooterRow() {
             document.documentElement.removeAttribute('data-dsh-toolbox')

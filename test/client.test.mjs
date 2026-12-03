@@ -217,8 +217,8 @@ test('the restart surface is wired into the client', () => {
 
 test('the toolbox keeps its own footer row with an overflow menu', () => {
   // The dedicated row: footer actions wrap and the toolbox takes a full line.
-  assert.match(SOURCE, /html\[data-dsh-toolbox\] \[class\*="footerActions"\] \{ flex-wrap: wrap; \}/)
-  assert.match(SOURCE, /\.dsh-toolbox-foot-float \{\s*flex: 0 0 100%;/)
+  assert.match(SOURCE, /html\[data-dsh-toolbox\] \[class\*="footerActions"\] \{[^}]*flex-wrap: wrap;/)
+  assert.match(SOURCE, /\.dsh-toolbox-foot-float \{\s*flex: 0 1 auto;/)
   // No overlay leftovers: the settings area must not be narrowed anymore.
   assert.doesNotMatch(SOURCE, /settingsArea\] \{ width: calc\(100% - /)
   // Overflow menu.

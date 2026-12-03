@@ -2,9 +2,9 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-ui-toolbox.svg)](https://www.npmjs.com/package/dsh-ui-toolbox)
 
-A resident UI toolbox for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Its icon row lives in the sidebar footer, on a dedicated line between the Cordis panel and the account/Settings row: the host footer wraps, so the toolbox never covers another button, and tools beyond four collapse into a **More** menu. Two tools ship today: the **Element Picker**, which captures any element of the live Web UI — React component, CSS selector, box, text, attributes and key computed styles — and inserts it into the current composer as a compact `@label` reference chip (the conversation shows only that chip; the full context still reaches the model); and **Restart DSH**, which restarts the DSH process and reloads the page automatically once the new process answers.
+A resident UI toolbox for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Its icon row lives in the sidebar footer, above the account/Settings row: the host footer wraps and packs entries to the right, so the toolbox shares its line with other normally-flowed plugin icons (for example the mobile phone icon) and never covers another button; tools beyond four collapse into a **More** menu. Two tools ship today: the **Element Picker**, which captures any element of the live Web UI — React component, CSS selector, box, text, attributes and key computed styles — and inserts it into the current composer as a compact `@label` reference chip (the conversation shows only that chip; the full context still reaches the model); and **Restart DSH**, which restarts the DSH process and reloads the page automatically once the new process answers.
 
-DSH Web 界面侧边栏底部的**常驻工具行**，位于 Cordis 面板与账号（设置）行之间，独占一行、右对齐：宿主的 footer 行会换行，所以工具图标不会覆盖任何宿主按钮；超过 4 个工具时，前 3 个常驻、其余收进「更多」菜单。每个工具一个图标按钮，鼠标悬浮显示一句短提示，功能细节写在插件说明（`locale/*.json` 的 `meta.description`）里。工具行跟随侧边栏布局参与排版，不会浮在会话列表或设置窗口之上；侧边栏收起为窄条时按钮竖向排列，同样可用。当前有**选取元素**与**重启 DSH** 两个工具。
+DSH Web 界面侧边栏底部的**常驻工具行**，位于 Cordis 面板下方、账号（设置）行上方：宿主的 footer 行会换行并把条目靠右排，因此工具图标可以和其它同样按普通流排布的插件图标（如手机图标）同排，不会覆盖任何宿主按钮；超过 4 个工具时，前 3 个常驻、其余收进「更多」菜单。每个工具一个图标按钮，鼠标悬浮显示一句短提示，功能细节写在插件说明（`locale/*.json` 的 `meta.description`）里。工具行跟随侧边栏布局参与排版，不会浮在会话列表或设置窗口之上；侧边栏收起为窄条时按钮竖向排列，同样可用。当前有**选取元素**与**重启 DSH** 两个工具。
 
 ## 安装 · Install
 
@@ -81,7 +81,7 @@ chip 在提交时展开成下面这段交给模型（对话界面里仍然折叠
 
 ## 位置与层级
 
-工具行挂在侧边栏自己的 `sidebar.footer.action` 槽位里，并让宿主 footer 的 actions 行换行（`flex-wrap: wrap`），因此它独占一行、位于 Cordis 面板下方、账号行上方，属于正常排版：不会浮在会话列表之上，也不会覆盖 Cordis / 账号 / 设置按钮，打开设置窗口时仍会被模态层正常盖住。插件在 `<html>` 上挂 `data-dsh-toolbox` 标记，收起为窄条时解除并改为纵向排列；卸载时标记和样式一起失效。
+工具行挂在侧边栏自己的 `sidebar.footer.action` 槽位里，并让宿主 footer 的 actions 行换行、靠右排（`flex-wrap: wrap` + `justify-content: flex-end`），因此它和同样按普通流排布的插件图标（如 `dsh-mobile-remote` 的手机图标）自然同排，位于 Cordis 面板下方、账号行上方，属于正常排版：不会浮在会话列表之上，也不会覆盖 Cordis / 账号 / 设置按钮，打开设置窗口时仍会被模态层正常盖住。插件在 `<html>` 上挂 `data-dsh-toolbox` 标记，收起为窄条时解除并改为纵向排列；卸载时标记和样式一起失效。
 
 采集过程中的高亮框、悬浮提示、提示条与 toast 仍走 body portal（z-index 1100–1105），确保这些反馈浮在设置模态之上；portal 随组件卸载自动移除，不残留 DOM。
 
