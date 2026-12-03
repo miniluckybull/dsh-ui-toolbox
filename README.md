@@ -75,6 +75,33 @@ chip 在提交时展开成下面这段交给模型（对话界面里仍然折叠
 - `ctx.uiConversation.userText.register`：注册 `elementRef` 文本规则，把 `[[el:…]] … </selected-element>` 折叠回 chip。
 - Host `webServer` 路由 `/dsh-ui-toolbox/api`：浏览器侧不持有任何进程权限，重启请求只走这一个同源接口。
 
+## 其它插件如何加入这一行
+
+`sidebar.footer.action` 是宿主提供的公共贡献槽，任何插件都可以往里加图标。为了让不同插件的图标排成整齐的一行，约定如下：
+
+- 注册一个**普通流**按钮（28×28、透明背景、18px 图标），写清 `aria-label` 与 `title`；
+- **不要**绝对定位、零高度行、负 margin，也不要修改宿主 `settingsArea` 的宽度——这些做法会随宿主或其它插件变化而错位（本仓库的 mobile-remote、team-im、toolbox 都已从旧做法迁走）；
+- 工具箱安装后会全局启用一条窄作用域样式：`footerActions` 换行并靠右排（`flex-wrap: wrap` + `justify-content: flex-end`），按普通流注册的图标会自动同排；
+- 侧边栏收起为窄条时，工具箱会给 `footerActions` 加纵向排列标记；图标组件可以按 `props.wide === false` 选择隐藏或自然堆叠；
+- 想与工具箱按钮的悬停效果一致，可复用全局类 `.dsh-toolbox-tool`；但按钮应自带基础样式，工具箱缺席时也能正常显示。
+
+```js
+function MyToolIcon(props) {
+  if (props.wide === false) return null
+  return h('button', {
+    type: 'button',
+    'aria-label': '我的工具',
+    title: '我的工具',
+    onClick: run,
+    style: { width: 28, height: 28, flex: '0 0 auto', margin: '0 2px', border: 0, background: 'transparent' }
+  }, h(MyIcon, { size: 18 }))
+}
+
+ctx.slots.inject('sidebar.footer.action', function injectTool() {
+  return ctx.slots.register({ name: 'sidebar.footer.action', id: 'my-tool', order: 40 }, MyToolIcon)
+})
+```
+
 ## 后续加工具
 
 工具按钮是数据驱动的：在 `client.js` 的 `ToolboxFooter` 里给 `tools` 数组追加一项（`label` / `icon` / `run`）就多一个图标按钮，悬浮提示和布局会自动复用它。需要更多瞬态 UI 时继续往 `ToolboxHost` 里挂即可。
